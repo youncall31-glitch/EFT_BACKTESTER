@@ -718,6 +718,16 @@ body.choosing .top{border-bottom:0}
 .pk-go{margin-top:auto;align-self:stretch;text-align:center;padding:12px 14px;border-radius:9px;background:var(--pk);color:var(--sheet);font-weight:700;font-size:15px}
 .intro-n{margin:14px 0 0;font-size:12.5px;color:var(--muted);max-width:72ch}
 
+
+/* v9: 해마다 넣을 돈과 연말 목표 잔액 표 */
+.t.goal th.gh{text-align:center;border-left:1px solid var(--rule-2);white-space:normal;min-width:118px;max-width:170px;line-height:1.3}
+.t.goal thead tr:nth-child(2) th{top:auto;font-weight:500}
+.t.goal td:nth-child(2n),.t.goal thead tr:nth-child(2) th:nth-child(2n+1){border-left:1px solid var(--rule-2)}
+.t.goal .ex{background:color-mix(in srgb,var(--accent-wash) 60%,var(--sheet))}
+.t.goal thead .ex{background:color-mix(in srgb,var(--accent-wash) 80%,var(--sheet-2));color:var(--accent)}
+.t.goal .sticky{box-shadow:1px 0 0 var(--rule-2)}
+.goal-n{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--ink-2);display:flex;flex-direction:column;gap:5px;max-width:78ch}
+.goal-n b{color:var(--ink);font-weight:600}
 </style>
 </head>
 <body>
@@ -815,6 +825,14 @@ body.choosing .top{border-bottom:0}
           <div class="card-h"><h2>할 일: 모자란 돈, 어디에 얼마나 모을까</h2></div>
           <div id="placeBody"></div>
         </section>
+
+        <details class="card fold" id="cardGoal" data-fold="goal">
+          <summary class="fold-h"><span class="fold-tt"><h2>해마다 넣을 돈과 연말 목표 잔액</h2><span class="fold-s" id="fsGoal">은퇴 전까지 계좌별 목표를 표로 봐요</span></span></summary>
+          <div class="fold-b">
+            <div id="goalBody"></div>
+            <div class="io" id="goalOut" hidden></div>
+          </div>
+        </details>
 
         <section class="card" id="cardTips">
           <div class="card-h"><h2>세금·건보료 줄이는 방법</h2></div>
@@ -953,7 +971,6 @@ body.choosing .top{border-bottom:0}
   </div>
   <p class="foot">이 계산기는 2026년 세법·건강보험 기준으로 만든 추정 도구이며 투자·세무 자문이 아닙니다. 실제 세금과 보험료는 개인 사정과 법 개정에 따라 달라지니 큰 결정 전에는 세무사·국민연금공단·건강보험공단에서 확인하세요.</p>
 </div>
-
 <script>
 function RetirementEngine() {
   'use strict';
@@ -1584,11 +1601,12 @@ function RetirementEngine() {
       const y = M.years[i];
       const isRet = y >= M.retYear;
       let contribY = 0;
+      if (rec) for (const a of A) a.cinY = 0; // 계좌별 그 해 납입(목표 표용 기록 — 계산에는 영향 없음)
       // 연도별 납입(연초)
       if (!isRet) for (const a of A) {
         if (!a.sched || y >= a.ownerRet) continue;
         const c = a.sched[i];
-        if (c > 0) { a.bal += c; if (a.group === 'FOR' || a.group === 'KRE' || a.group === 'ISA') a.basis += c; if (a.group === 'PEN' && a.ndSched) a.nd += a.ndSched[i]; contribY += c; }
+        if (c > 0) { a.bal += c; if (a.group === 'FOR' || a.group === 'KRE' || a.group === 'ISA') a.basis += c; if (a.group === 'PEN' && a.ndSched) a.nd += a.ndSched[i]; contribY += c; if (rec) a.cinY += c; }
       }
       if (y === M.retYear) {
         let t = 0; for (const a of A) t += a.bal; totalAtRet = t;
@@ -1755,12 +1773,12 @@ function RetirementEngine() {
           const sal = a.salMode ? salAt(a, y, M.cy) : 0;
           if (a.dbMode) {
             const nb = sal / 12 * Math.max(0, y + 1 - a.hireYear) * (a.kScale || 1);
-            contribY += nb - a.bal; a.bal = nb;
+            contribY += nb - a.bal; if (rec) a.cinY += nb - a.bal; a.bal = nb;
             // 임금피크 직전 해 말에 그때까지의 퇴직금을 DC로 옮김
             if (a.dbToDc && y + 1 >= a.peakYear) { a.dbMode = false; a.dcFrom = y + 1; }
-          } else if (y >= a.hireYear) { const c = a.salMode ? sal / 12 : a.employer; a.bal += c; contribY += c; }
+          } else if (y >= a.hireYear) { const c = a.salMode ? sal / 12 : a.employer; a.bal += c; contribY += c; if (rec) a.cinY += c; }
         } else if (a.contrib > 0 && y < Math.min(a.ownerRet, M.retYear) && y >= a.cStart && y <= a.cEnd) {
-          a.bal += a.contrib; contribY += a.contrib;
+          a.bal += a.contrib; contribY += a.contrib; if (rec) a.cinY += a.contrib;
           if (a.group === 'FOR' || a.group === 'KRE' || a.group === 'ISA') a.basis += a.contrib;
           if (a.group === 'PEN' && a.ndSched) a.nd += a.ndSched[i];
         }
@@ -1800,7 +1818,7 @@ function RetirementEngine() {
         row = {
           y, age0: age[0], age1: M.P > 1 ? age[1] : null, ret: isRet,
           exp: M.expTotal[i], pub0: M.pub[0][i], pub1: M.pub[1][i], other: M.other[i], work: M.work[0][i] + (M.P > 1 ? M.work[1][i] : 0),
-          wd: {}, bal: {}, total: tot, short: isRet && short > 0.5 ? short : 0,
+          wd: {}, bal: {}, cin: {}, total: tot, short: isRet && short > 0.5 ? short : 0,
           surplus, fill: fillAmt, moved, contrib: contribY, isaMoved, isaTax,
           start: startBal, divTax, noGrow
         };
@@ -1808,6 +1826,7 @@ function RetirementEngine() {
           const a = A[j];
           if (isRet && wd[j] > 0.5) row.wd[a.id] = wd[j];
           row.bal[a.id] = a.bal;
+          if (Math.abs(a.cinY || 0) > 0.5) row.cin[a.id] = a.cinY;
         }
         if (isRet && res) {
           row.T = res.T; row.H = res.H; row.dep = res.dep; row.hiMode = res.hiMode;
@@ -2039,8 +2058,6 @@ function RetirementEngine() {
 
   return { runAll, runMain, decide, etfSwap, ledgerCheck, npsTimingOne, sensOne, workScenario, retireScenario, prepare, simulate, solve, salAt, dcInfo, retirementTax, progressiveTax, pensionDeduction, nationalTax, propPoints, npsStartAge, STRATS, C };
 }
-
-
 </script>
 <script>
 (function () {
@@ -3138,6 +3155,7 @@ function RetirementEngine() {
       }
       case 'csv': exportCsv(); break;
       case 'vfCsv': exportVerifyCsv(); break;
+      case 'goalCsv': exportGoalCsv(); break;
       case 'copyCsv': copyText($('#csvText')); break;
       case 'copyOut': copyText($('#' + b.dataset.t)); break;
     }
@@ -3650,7 +3668,73 @@ var t=0;function step(){if(id!==latest)return;if(t<tasks.length){try{tasks[t++](
     renderAssets(R); renderFlow(R); renderSpend(R); renderBench(R);
     renderStrat(R); renderScenario(R); renderFirst(R); renderPlace(R); renderTips();
     renderExtra(); renderScen(); renderPlan(); renderVerify(R); renderAssume(R);
+    renderGoal(R);
     renderFoldSums(R);
+  }
+
+  // ───────── 해마다 넣을 돈과 연말 목표 잔액(은퇴 전) ─────────
+  // 지금 계획대로 넣었을 때 계좌별 납입액·연말 잔액. 모자라면 '더 모을 돈'과 그만큼 더 모았을 때의 합계 목표도 함께.
+  function goalData(R) {
+    const m = R.meta, b = bestOf(R);
+    const rows = R.planCur.rows.filter(r => !r.ret);
+    if (!rows.length) return null;
+    const names = {}; R.planCur.accounts.forEach(a => { names[a.id] = a.name; });
+    R.accountsIn.forEach(a => { names[a.id] = (m.P > 1 ? (a.owner ? '배우자 · ' : '본인 · ') : '') + a.name; });
+    const ids = Object.keys(rows[rows.length - 1].bal).filter(id => rows.some(r => (r.bal[id] || 0) > 0.5 || Math.abs(r.cin && r.cin[id] || 0) > 0.5));
+    const n = rows.length, r = preRate(R), gap = b.required - b.T0;
+    const annual = Number.isFinite(gap) && gap > 0 ? (Math.abs(r) > 1e-9 ? gap * r / (Math.pow(1 + r, n) - 1) : gap / n) : 0;
+    const out = rows.map((row, t) => {
+      const cin = ids.map(id => (row.cin && row.cin[id]) || 0), bal = ids.map(id => row.bal[id] || 0);
+      const extra = annual > 0 ? (Math.abs(r) > 1e-9 ? annual * (Math.pow(1 + r, t + 1) - 1) / r : annual * (t + 1)) : 0;
+      return { y: row.y, age: row.age0, cin, bal, cinSum: cin.reduce((s, x) => s + x, 0), total: row.total, extra, moved: row.isaMoved || 0 };
+    });
+    return { ids, names: ids.map(id => names[id] || id), rows: out, annual, rate: r, gap, start: R.accountsIn.reduce((s, a) => s + a.bal, 0) };
+  }
+  const manN = w => ko(w / MAN);
+  function renderGoal(R) {
+    const el = $('#goalBody'); if (!el) return;
+    const fs = $('#fsGoal'), G = goalData(R), m = R.meta;
+    if (!G) {
+      el.innerHTML = '<p class="desc">이미 은퇴 시점이라 은퇴 전 목표 표가 없어요.</p>';
+      if (fs) fs.textContent = '이미 은퇴 시점이에요';
+      return;
+    }
+    const first = G.rows[0], last = G.rows[G.rows.length - 1], need = G.annual > 0;
+    if (fs) fs.innerHTML = `${first.y}년: <b>${won(first.cinSum, { short: true })}</b> 넣고 연말 <b>${won(first.total, { short: true })}</b>` + (need ? ` · 매년 ${won(G.annual, { short: true })} 더 모으면 목표 달성` : ` · ${last.y}년 말 ${won(last.total, { short: true })}`);
+    const moved = G.rows.some(x => x.moved > 0.5);
+    let h = `<p class="desc">은퇴 전(${first.y}–${last.y}년)에 계좌마다 <b>그 해에 넣을 돈</b>과 <b>연말에 있어야 할 잔액</b>이에요. 입력한 저축액과 수익률대로 계산한 값이고, 단위는 <b>만원</b>(물가를 반영하지 않은 그 해 금액 그대로)이라 연말 계좌 잔액과 바로 비교할 수 있어요.${need ? ` 지금 계획만으로는 모자라서, <b>매년 ${won(G.annual)}</b>을 더 모았을 때의 목표도 함께 보여 줘요.` : ''}</p>
+      <div class="toolbar"><button class="btn" type="button" data-act="goalCsv">엑셀용 CSV 저장</button><span class="lbl">표를 옆으로 밀면 계좌별 숫자가 나와요</span></div>
+      <div class="tbl-wrap"><table class="t goal"><thead><tr><th class="l sticky" rowspan="2">연도<br><span class="muted">본인 나이</span></th>
+      <th class="gh" colspan="2">전체 합계</th>${need ? '<th class="gh ex" colspan="2">더 모으면</th>' : ''}${G.names.map(nm => `<th class="gh" colspan="2">${esc(nm)}</th>`).join('')}</tr>
+      <tr><th>넣을 돈</th><th>연말 잔액</th>${need ? '<th class="ex">더 넣을 돈</th><th class="ex">연말 목표</th>' : ''}${G.ids.map(() => '<th>넣을 돈</th><th>연말 잔액</th>').join('')}</tr></thead><tbody>`;
+    G.rows.forEach(x => {
+      h += `<tr><td class="l sticky"><b>${x.y}</b> <span class="muted">${x.age}세</span></td><td>${x.cinSum > 0.5 ? manN(x.cinSum) : '–'}</td><td><b>${manN(x.total)}</b></td>` +
+        (need ? `<td class="ex">${manN(G.annual)}</td><td class="ex"><b>${manN(x.total + x.extra)}</b></td>` : '') +
+        x.cin.map((c, j) => `<td>${Math.abs(c) > 0.5 ? manN(c) : '–'}</td><td>${manN(x.bal[j])}</td>`).join('') + '</tr>';
+    });
+    h += `</tbody></table></div><ul class="goal-n">
+      <li>‘넣을 돈’은 본인이 넣는 돈과 회사가 넣는 퇴직연금 적립(DB형은 그 해 늘어난 퇴직금)을 합한 금액이에요.</li>
+      <li>연말 잔액은 입력한 수익률대로 불어난다고 본 값이에요. 실제 수익률에 따라 달라지니 <b>넣을 돈은 지킬 목표</b>, <b>잔액은 점검 기준</b>으로 보세요.</li>
+      ${need ? `<li>‘더 모으면’은 매년 말 ${won(G.annual)}을 은퇴 전 평균 수익률 연 ${pct(G.rate)}로 굴린다고 본 합계 목표예요. ${last.y}년 말 ${won(last.total + last.extra, { short: true })}이 은퇴할 때 필요한 돈이에요. 어느 계좌에 넣을지는 ‘할 일’ 카드를 보세요.</li>` : `<li>지금 계획으로 ${last.y}년 말에 필요한 돈보다 ${won(-G.gap, { short: true })} 더 모여요.</li>`}
+      ${moved ? '<li>ISA는 만기 해에 연금계좌로 옮긴다고 계산해서, 그 해에 ISA 잔액이 0이 되고 연금계좌 잔액이 늘어요.</li>' : ''}
+      ${R.usedRef ? '<li>계좌를 넣지 않아 가정한 계좌로 계산한 표예요. ‘모은 돈과 저축’에 실제 계좌를 넣어 주세요.</li>' : ''}</ul>`;
+    el.innerHTML = h;
+  }
+  function exportGoalCsv() {
+    const R = lastMain; if (!R) return;
+    const G = goalData(R); if (!G) return;
+    const q = s => '"' + String(s).replace(/"/g, '""') + '"', n0 = x => Math.round((x || 0) / MAN), need = G.annual > 0;
+    const head = ['연도', '본인 나이', '합계 넣을 돈', '합계 연말 잔액(목표)'];
+    if (need) head.push('더 넣을 돈', '더 모았을 때 연말 목표');
+    G.names.forEach(nm => head.push(nm + ' 넣을 돈', nm + ' 연말 잔액(목표)', nm + ' 실제 잔액(직접 적기)'));
+    const lines = [q('120세 은퇴자금 계산기 · 해마다 넣을 돈과 연말 목표 잔액 · 단위 만원(그 해 금액) · 실제 잔액 칸은 연말에 직접 적어 비교하세요'), head.map(q).join(',')];
+    G.rows.forEach(x => {
+      const c = [x.y, x.age, n0(x.cinSum), n0(x.total)];
+      if (need) c.push(n0(G.annual), n0(x.total + x.extra));
+      x.cin.forEach((v, j) => c.push(n0(v), n0(x.bal[j]), ''));
+      lines.push(c.join(','));
+    });
+    exportText('은퇴자금-연도별-목표.csv', '\uFEFF' + lines.join('\n'), 'csv', 'goalOut');
   }
 
   // 접힌 결과 카드 머리의 한 줄 요약(펼치지 않아도 핵심이 보이게)
@@ -4390,7 +4474,6 @@ var t=0;function step(){if(id!==latest)return;if(t<tasks.length){try{tasks[t++](
   renderInputs();
   compute();
 })();
-
 </script>
 <script>
 // 한 번 열어 두면 인터넷이 없어도 열리도록(새 버전은 연결될 때마다 바로 받음)
@@ -4399,4 +4482,3 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
 }
 </script>
 </body>
-</html>
